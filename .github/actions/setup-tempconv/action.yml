@@ -1,0 +1,41 @@
+# LESSON 9 (part 1): a COMPOSITE action.
+# Lesson 5 reused whole JOBS. A composite action reuses STEPS: it bundles several
+# steps into one "uses:" line that any job can drop in.
+# It lives in its own folder, and the file must be named action.yml.
+
+name: Set up tempconv
+description: Install Python and the tempconv project, ready to test
+
+inputs:
+  python-version:
+    description: Python version to install
+    default: "3.12"
+  extras:
+    description: Optional dependency group to install (e.g. dev), or empty for none
+    default: dev
+
+outputs:
+  python-path:
+    description: Path to the Python interpreter that was installed
+    value: ${{ steps.py.outputs.python-path }}
+
+runs:
+  using: composite                    # this is what makes it a composite action
+  steps:
+    - id: py
+      uses: actions/setup-python@v7
+      with:
+        python-version: ${{ inputs.python-version }}
+        cache: pip
+        cache-dependency-path: pyproject.toml
+    # In a composite action every "run:" step MUST say which shell to use.
+    - name: Install tempconv
+      shell: bash
+      env:
+        EXTRAS: ${{ inputs.extras }}
+      run: |
+        if [ -n "$EXTRAS" ]; then
+          pip install -e ".[$EXTRAS]"
+        else
+          pip install -e .
+        fi

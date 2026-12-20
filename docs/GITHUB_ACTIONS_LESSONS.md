@@ -15,6 +15,9 @@ this guide.
 | 5 | `05-reusable-tests.yml`, `05-call-reusable.yml` | Reusable workflows: `workflow_call`, inputs, outputs |
 | 6 | `06-cache.yml` | Caching by hand with `actions/cache`: keys, `restore-keys`, cache hits |
 | 7 | `07-release.yml` | Tag-triggered releases, `permissions`, the `gh` CLI in a workflow |
+| 8 | `08-scheduled.yml` | Scheduled (cron) runs, `paths:` filters, status badges |
+| 9 | `.github/actions/setup-tempconv/`, `09-composite.yml` | Composite actions: reuse steps, not whole jobs |
+| 10 | `10-secrets-and-vars.yml` | Variables, secrets, masking, environments |
 
 ---
 
@@ -146,6 +149,48 @@ When it's green, open the repo's **Releases** page to see the release and its fi
 1. Push a tag `v9.9.9` and watch the version check fail. Delete it with `git push origin :v9.9.9`.
 2. Bump `version` to `0.2.0`, merge it, then tag `v0.2.0`. The generated notes list the changes since `v0.1.0`.
 
+## Lesson 8: Scheduled runs (`08-scheduled.yml`)
+
+- **`on: schedule: - cron: "0 6 * * 1"`** runs every Monday at 06:00 **UTC**. Read cron strings at <https://crontab.guru>.
+- Scheduled runs only happen on the **default branch** (`main`), and GitHub can delay them by a few minutes when it's busy.
+- **`paths:`** is the opposite of `paths-ignore:`. The push trigger here fires *only* when this workflow file itself changes, so you can test your edits.
+- `python-version: "3.x"` plus `--no-cache-dir` means "the newest of everything", which is what a weekly check should catch.
+
+**Status badge:** the README now shows a live ✅/❌ badge for lesson 3's pipeline. Get the snippet for any workflow from its run list: **⋯ → Create status badge**.
+
+✏️ **Try it:**
+1. Change the cron to run every 5 minutes (`*/5 * * * *`), merge to `main`, and watch the runs appear. Then change it back!
+2. Add a badge for `08 - Weekly check` to the README.
+
+## Lesson 9: Composite actions (`.github/actions/setup-tempconv/action.yml`, `09-composite.yml`)
+
+Lesson 5 reused whole **jobs**. A composite action reuses **steps** inside a job.
+- It lives in its own folder, in a file named `action.yml`, with `runs: using: composite`.
+- It has `inputs:` and `outputs:` just like a workflow.
+- Every `run:` step inside it **must** say `shell: bash`.
+- Call it with `uses: ./.github/actions/setup-tempconv`, *after* `actions/checkout`, because the action's file comes from your repo.
+
+| | Reusable workflow (lesson 5) | Composite action (lesson 9) |
+|---|---|---|
+| Reuses | whole jobs | a group of steps |
+| Called from | `jobs.<id>.uses:` | `steps[*].uses:` |
+| Picks its own runner | yes | no, it uses the caller's |
+
+✏️ **Try it:** use the composite action in `02-test.yml` to replace the setup and install steps.
+
+## Lesson 10: Secrets, variables and environments (`10-secrets-and-vars.yml`)
+
+Settings that don't belong in your code go in **Settings → Secrets and variables → Actions**.
+- **Variables** (`vars.GREETING`) are plain settings, visible in logs.
+- **Secrets** (`secrets.DEMO_TOKEN`) are hidden as `***` in logs. Pass them through `env:` and never `echo` them. A missing secret is just an empty string, so check for it.
+- **`::add-mask::`** hides a value that *you* generated (it isn't a secret, so GitHub can't know to hide it).
+- **Environments** (`environment: demo`) give a job its own secrets and vars, plus optional rules like *required reviewers*.
+
+✏️ **Try it:**
+1. Run it once. You'll see the fallback greeting and a ⚠️ warning about the missing secret.
+2. Add a variable `GREETING` and a secret `DEMO_TOKEN` (any text), then run it again.
+3. Run it manually (**Run workflow**). That creates the `demo` environment. Under **Settings → Environments → demo**, add yourself as a *required reviewer*. Run it again: the deploy job now waits for your approval.
+
 ---
 
 ## Debugging tips
@@ -163,9 +208,7 @@ When it's green, open the repo's **Releases** page to see the release and its fi
 
 ## Where to go next
 
-- **Scheduled runs:** `on: schedule: - cron: "0 6 * * 1"` (every Monday 06:00 UTC).
-- **Secrets:** go to Settings → Secrets and variables → Actions, then use `${{ secrets.MY_TOKEN }}`.
 - **Publish to PyPI** from the lesson 7 release with trusted publishing (`pypa/gh-action-pypi-publish`).
 - **Branch protection:** require the CI checks to pass before merging into `main`.
-- **Composite actions** to share steps (lesson 5 shares whole jobs).
+- **Publish a composite action** in its own repo so other projects can `uses:` it.
 - Official docs: <https://docs.github.com/actions>
