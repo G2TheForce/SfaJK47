@@ -1,0 +1,35 @@
+# LESSON 8: scheduled runs (a "nightly build").
+# Your code didn't change, but the world did: a new Python or a new pytest can
+# break it. A schedule catches that even when nobody pushes.
+
+name: 08 - Weekly check
+
+on:
+  schedule:
+    # cron: minute hour day-of-month month day-of-week, always in UTC.
+    # "0 6 * * 1" = 06:00 UTC every Monday. Try https://crontab.guru to read them.
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+  # Also run when THIS file changes, so you can test edits to it.
+  push:
+    paths: [".github/workflows/08-scheduled.yml"]
+
+jobs:
+  latest-everything:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.x"         # newest stable 3.x, whatever it is today
+          allow-prereleases: true       # ...or even a beta, to catch problems early
+      - name: Install with the newest versions of everything (no cache on purpose)
+        run: pip install --upgrade --no-cache-dir -e ".[dev]"
+      - run: pytest -v
+      - name: Explain why this ran
+        env:
+          EVENT: ${{ github.event_name }}
+          CRON: ${{ github.event.schedule }}
+        run: |
+          echo "Event: $EVENT"
+          if [ "$EVENT" = "schedule" ]; then echo "Started by cron: $CRON"; fi
