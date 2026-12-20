@@ -1,0 +1,32 @@
+# LESSON 5 (part 2): CALLING a reusable workflow.
+# A job with "uses:" (instead of "runs-on:" + "steps:") runs a whole other
+# workflow. Here we call 05-reusable-tests.yml twice with different inputs.
+
+name: 05 - Call a reusable workflow
+
+on:
+  push:
+    paths-ignore: ["**.md"]
+  workflow_dispatch:
+
+jobs:
+  oldest-python:
+    uses: ./.github/workflows/05-reusable-tests.yml   # a file in this repo
+    with:
+      python-version: "3.10"
+
+  newest-python-on-mac:
+    uses: ./.github/workflows/05-reusable-tests.yml
+    with:
+      python-version: "3.13"
+      os: macos-latest
+
+  report:
+    needs: [oldest-python, newest-python-on-mac]
+    runs-on: ubuntu-latest
+    steps:
+      # Read the outputs that the reusable workflow handed back.
+      - env:
+          OLD: ${{ needs.oldest-python.outputs.tested-version }}
+          NEW: ${{ needs.newest-python-on-mac.outputs.tested-version }}
+        run: echo "Tests passed on Python $OLD and $NEW"

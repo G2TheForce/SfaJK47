@@ -12,6 +12,9 @@ this guide.
 | 2 | `02-test.yml` | Real CI: set up Python, install, run tests on push and pull request |
 | 3 | `03-ci-pipeline.yml` | Multiple jobs, `needs`, matrix builds, caching, filters, concurrency |
 | 4 | `04-build-artifact.yml` | Manual runs with inputs, env vars, outputs, summaries, artifacts |
+| 5 | `05-reusable-tests.yml`, `05-call-reusable.yml` | Reusable workflows: `workflow_call`, inputs, outputs |
+| 6 | `06-cache.yml` | Caching by hand with `actions/cache`: keys, `restore-keys`, cache hits |
+| 7 | `07-release.yml` | Tag-triggered releases, `permissions`, the `gh` CLI in a workflow |
 
 ---
 
@@ -97,6 +100,52 @@ Then look at:
 pasted straight into `run:` with `${{ inputs.x }}`. Pasting them in directly would let someone
 inject shell commands.
 
+## Lesson 5: Reusable workflows (`05-reusable-tests.yml`, `05-call-reusable.yml`)
+
+When several workflows need the same steps, write them once and call them like a function.
+- **The callee** (`05-reusable-tests.yml`) has `on: workflow_call`. It never runs on its own, and it declares `inputs:` (parameters) and `outputs:` (return values).
+- **The caller** (`05-call-reusable.yml`) has jobs with `uses: ./.github/workflows/05-reusable-tests.yml` and `with:` instead of `runs-on:` and `steps:`.
+- On the run page, each calling job shows up as `oldest-python / test`. The prefix is the caller's job name.
+
+✏️ **Try it:**
+1. Add a third caller job for Python 3.11 on `windows-latest`.
+2. Remove `default:` from the `os` input and add `required: true`. What error do you get when a caller leaves it out?
+
+## Lesson 6: Caching explained (`06-cache.yml`)
+
+Lesson 3's `cache: pip` was a shortcut. This lesson does the same thing by hand with `actions/cache`:
+- **`path`** is the folder to save (pip's download cache).
+- **`key`** names the saved copy. `hashFiles('pyproject.toml')` puts a fingerprint of your dependencies in the key, so changing dependencies gives a fresh cache.
+- **`restore-keys`** is the fallback: with no exact match, restore the newest cache whose key starts with this prefix.
+- The cache is **saved at the end of the job** (look for a *Post Restore…* step), only on a miss.
+
+✏️ **Try it:**
+1. Run it twice (Actions → **Run workflow**). The first run says *miss*, the second says *exact hit*. Compare the install step's duration.
+2. Add a dependency to `dev` in `pyproject.toml` and push. Is it a hit, a partial restore, or a miss?
+3. See your saved caches under **Actions → Caches** (left sidebar).
+
+## Lesson 7: Release on a tag (`07-release.yml`)
+
+Pushing a version tag publishes a release, with no clicking:
+
+```bash
+git checkout main && git pull
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+- **`on: push: tags: ["v*"]`** runs only for tags, never for normal branch pushes.
+- **`test` reuses lesson 5.** The release only happens if the tests pass.
+- **`permissions: contents: write`**: the automatic `GITHUB_TOKEN` is read-only by default, so the job asks for exactly the access it needs.
+- **The tag must match `pyproject.toml`.** `v0.1.0` passes, while `v9.9.9` fails with a clear `::error::` annotation.
+- The `gh` CLI is preinstalled on runners. `gh release create` attaches the `.whl` and `.tar.gz` from `dist/`.
+
+When it's green, open the repo's **Releases** page to see the release and its files.
+
+✏️ **Try it:**
+1. Push a tag `v9.9.9` and watch the version check fail. Delete it with `git push origin :v9.9.9`.
+2. Bump `version` to `0.2.0`, merge it, then tag `v0.2.0`. The generated notes list the changes since `v0.1.0`.
+
 ---
 
 ## Debugging tips
@@ -116,7 +165,7 @@ inject shell commands.
 
 - **Scheduled runs:** `on: schedule: - cron: "0 6 * * 1"` (every Monday 06:00 UTC).
 - **Secrets:** go to Settings → Secrets and variables → Actions, then use `${{ secrets.MY_TOKEN }}`.
-- **Publish a release** when you push a tag `v*` (e.g. to PyPI with trusted publishing).
+- **Publish to PyPI** from the lesson 7 release with trusted publishing (`pypa/gh-action-pypi-publish`).
 - **Branch protection:** require the CI checks to pass before merging into `main`.
-- **Reusable workflows** (`workflow_call`) and **composite actions** to share steps between repos.
+- **Composite actions** to share steps (lesson 5 shares whole jobs).
 - Official docs: <https://docs.github.com/actions>
