@@ -1,0 +1,34 @@
+# LESSON 5 (part 1): a REUSABLE workflow.
+# "on: workflow_call" means this file never runs by itself. Other workflows call
+# it like a function, passing inputs. Write the steps once, reuse them everywhere
+# (lesson 7's release also calls it).
+
+name: 05 - Reusable tests
+
+on:
+  workflow_call:
+    inputs:                           # the "function parameters"
+      python-version:
+        type: string
+        default: "3.12"
+      os:
+        type: string
+        default: ubuntu-latest
+    outputs:                          # values handed back to the caller
+      tested-version:
+        description: "The Python version the tests ran on"
+        value: ${{ jobs.test.outputs.version }}
+
+jobs:
+  test:
+    runs-on: ${{ inputs.os }}
+    outputs:
+      version: ${{ steps.py.outputs.python-version }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: py                        # setup-python exposes the exact version as an output
+        uses: actions/setup-python@v7
+        with:
+          python-version: ${{ inputs.python-version }}
+      - run: pip install -e ".[dev]"
+      - run: pytest -v

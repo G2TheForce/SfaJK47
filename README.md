@@ -1,5 +1,7 @@
 # SfaJK47: learn GitHub Actions with a small project
 
+[![03 - CI pipeline](https://github.com/G2TheForce/SfaJK47/actions/workflows/03-ci-pipeline.yml/badge.svg?branch=main)](https://github.com/G2TheForce/SfaJK47/actions/workflows/03-ci-pipeline.yml)
+
 This repo teaches GitHub Actions step by step, using a tiny Python project:
 **`tempconv`**, a temperature converter with tests.
 

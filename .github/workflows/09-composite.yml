@@ -1,0 +1,33 @@
+# LESSON 9 (part 2): USING a composite action.
+# Compare with lesson 2: "set up Python + install" is now one line.
+
+name: 09 - Composite action
+
+on:
+  push:
+    paths-ignore: ["**.md"]
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      # A local action ("./...") is read from the checked-out repo, so check out first.
+      - uses: actions/checkout@v7
+      - id: setup
+        uses: ./.github/actions/setup-tempconv
+        with:
+          python-version: "3.13"
+      - env:
+          PY: ${{ steps.setup.outputs.python-path }}
+        run: echo "Using $PY"
+      - run: pytest -v
+
+  cli-only:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-tempconv
+        with:
+          extras: ""                  # no dev tools needed just to run the CLI
+      - run: python -m tempconv.cli 37 --to f

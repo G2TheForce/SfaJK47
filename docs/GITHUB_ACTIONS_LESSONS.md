@@ -12,6 +12,12 @@ this guide.
 | 2 | `02-test.yml` | Real CI: set up Python, install, run tests on push and pull request |
 | 3 | `03-ci-pipeline.yml` | Multiple jobs, `needs`, matrix builds, caching, filters, concurrency |
 | 4 | `04-build-artifact.yml` | Manual runs with inputs, env vars, outputs, summaries, artifacts |
+| 5 | `05-reusable-tests.yml`, `05-call-reusable.yml` | Reusable workflows: `workflow_call`, inputs, outputs |
+| 6 | `06-cache.yml` | Caching by hand with `actions/cache`: keys, `restore-keys`, cache hits |
+| 7 | `07-release.yml` | Tag-triggered releases, `permissions`, the `gh` CLI in a workflow |
+| 8 | `08-scheduled.yml` | Scheduled (cron) runs, `paths:` filters, status badges |
+| 9 | `.github/actions/setup-tempconv/`, `09-composite.yml` | Composite actions: reuse steps, not whole jobs |
+| 10 | `10-secrets-and-vars.yml` | Variables, secrets, masking, environments |
 
 ---
 
@@ -97,6 +103,94 @@ Then look at:
 pasted straight into `run:` with `${{ inputs.x }}`. Pasting them in directly would let someone
 inject shell commands.
 
+## Lesson 5: Reusable workflows (`05-reusable-tests.yml`, `05-call-reusable.yml`)
+
+When several workflows need the same steps, write them once and call them like a function.
+- **The callee** (`05-reusable-tests.yml`) has `on: workflow_call`. It never runs on its own, and it declares `inputs:` (parameters) and `outputs:` (return values).
+- **The caller** (`05-call-reusable.yml`) has jobs with `uses: ./.github/workflows/05-reusable-tests.yml` and `with:` instead of `runs-on:` and `steps:`.
+- On the run page, each calling job shows up as `oldest-python / test`. The prefix is the caller's job name.
+
+✏️ **Try it:**
+1. Add a third caller job for Python 3.11 on `windows-latest`.
+2. Remove `default:` from the `os` input and add `required: true`. What error do you get when a caller leaves it out?
+
+## Lesson 6: Caching explained (`06-cache.yml`)
+
+Lesson 3's `cache: pip` was a shortcut. This lesson does the same thing by hand with `actions/cache`:
+- **`path`** is the folder to save (pip's download cache).
+- **`key`** names the saved copy. `hashFiles('pyproject.toml')` puts a fingerprint of your dependencies in the key, so changing dependencies gives a fresh cache.
+- **`restore-keys`** is the fallback: with no exact match, restore the newest cache whose key starts with this prefix.
+- The cache is **saved at the end of the job** (look for a *Post Restore…* step), only on a miss.
+
+✏️ **Try it:**
+1. Run it twice (Actions → **Run workflow**). The first run says *miss*, the second says *exact hit*. Compare the install step's duration.
+2. Add a dependency to `dev` in `pyproject.toml` and push. Is it a hit, a partial restore, or a miss?
+3. See your saved caches under **Actions → Caches** (left sidebar).
+
+## Lesson 7: Release on a tag (`07-release.yml`)
+
+Pushing a version tag publishes a release, with no clicking:
+
+```bash
+git checkout main && git pull
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+- **`on: push: tags: ["v*"]`** runs only for tags, never for normal branch pushes.
+- **`test` reuses lesson 5.** The release only happens if the tests pass.
+- **`permissions: contents: write`**: the automatic `GITHUB_TOKEN` is read-only by default, so the job asks for exactly the access it needs.
+- **The tag must match `pyproject.toml`.** `v0.1.0` passes, while `v9.9.9` fails with a clear `::error::` annotation.
+- The `gh` CLI is preinstalled on runners. `gh release create` attaches the `.whl` and `.tar.gz` from `dist/`.
+
+When it's green, open the repo's **Releases** page to see the release and its files.
+
+✏️ **Try it:**
+1. Push a tag `v9.9.9` and watch the version check fail. Delete it with `git push origin :v9.9.9`.
+2. Bump `version` to `0.2.0`, merge it, then tag `v0.2.0`. The generated notes list the changes since `v0.1.0`.
+
+## Lesson 8: Scheduled runs (`08-scheduled.yml`)
+
+- **`on: schedule: - cron: "0 6 * * 1"`** runs every Monday at 06:00 **UTC**. Read cron strings at <https://crontab.guru>.
+- Scheduled runs only happen on the **default branch** (`main`), and GitHub can delay them by a few minutes when it's busy.
+- **`paths:`** is the opposite of `paths-ignore:`. The push trigger here fires *only* when this workflow file itself changes, so you can test your edits.
+- `python-version: "3.x"` plus `--no-cache-dir` means "the newest of everything", which is what a weekly check should catch.
+
+**Status badge:** the README now shows a live ✅/❌ badge for lesson 3's pipeline. Get the snippet for any workflow from its run list: **⋯ → Create status badge**.
+
+✏️ **Try it:**
+1. Change the cron to run every 5 minutes (`*/5 * * * *`), merge to `main`, and watch the runs appear. Then change it back!
+2. Add a badge for `08 - Weekly check` to the README.
+
+## Lesson 9: Composite actions (`.github/actions/setup-tempconv/action.yml`, `09-composite.yml`)
+
+Lesson 5 reused whole **jobs**. A composite action reuses **steps** inside a job.
+- It lives in its own folder, in a file named `action.yml`, with `runs: using: composite`.
+- It has `inputs:` and `outputs:` just like a workflow.
+- Every `run:` step inside it **must** say `shell: bash`.
+- Call it with `uses: ./.github/actions/setup-tempconv`, *after* `actions/checkout`, because the action's file comes from your repo.
+
+| | Reusable workflow (lesson 5) | Composite action (lesson 9) |
+|---|---|---|
+| Reuses | whole jobs | a group of steps |
+| Called from | `jobs.<id>.uses:` | `steps[*].uses:` |
+| Picks its own runner | yes | no, it uses the caller's |
+
+✏️ **Try it:** use the composite action in `02-test.yml` to replace the setup and install steps.
+
+## Lesson 10: Secrets, variables and environments (`10-secrets-and-vars.yml`)
+
+Settings that don't belong in your code go in **Settings → Secrets and variables → Actions**.
+- **Variables** (`vars.GREETING`) are plain settings, visible in logs.
+- **Secrets** (`secrets.DEMO_TOKEN`) are hidden as `***` in logs. Pass them through `env:` and never `echo` them. A missing secret is just an empty string, so check for it.
+- **`::add-mask::`** hides a value that *you* generated (it isn't a secret, so GitHub can't know to hide it).
+- **Environments** (`environment: demo`) give a job its own secrets and vars, plus optional rules like *required reviewers*.
+
+✏️ **Try it:**
+1. Run it once. You'll see the fallback greeting and a ⚠️ warning about the missing secret.
+2. Add a variable `GREETING` and a secret `DEMO_TOKEN` (any text), then run it again.
+3. Run it manually (**Run workflow**). That creates the `demo` environment. Under **Settings → Environments → demo**, add yourself as a *required reviewer*. Run it again: the deploy job now waits for your approval.
+
 ---
 
 ## Debugging tips
@@ -114,9 +208,7 @@ inject shell commands.
 
 ## Where to go next
 
-- **Scheduled runs:** `on: schedule: - cron: "0 6 * * 1"` (every Monday 06:00 UTC).
-- **Secrets:** go to Settings → Secrets and variables → Actions, then use `${{ secrets.MY_TOKEN }}`.
-- **Publish a release** when you push a tag `v*` (e.g. to PyPI with trusted publishing).
+- **Publish to PyPI** from the lesson 7 release with trusted publishing (`pypa/gh-action-pypi-publish`).
 - **Branch protection:** require the CI checks to pass before merging into `main`.
-- **Reusable workflows** (`workflow_call`) and **composite actions** to share steps between repos.
+- **Publish a composite action** in its own repo so other projects can `uses:` it.
 - Official docs: <https://docs.github.com/actions>
