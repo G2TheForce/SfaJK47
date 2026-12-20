@@ -1,0 +1,46 @@
+# LESSON 6: caching by hand with actions/cache.
+# Lesson 3 used setup-python's "cache: pip" shortcut. Here you see what it does
+# under the hood: save a folder at the end of a run, restore it at the start of
+# the next one, and pick the right copy with a KEY.
+
+name: 06 - Caching explained
+
+on:
+  push:
+    paths-ignore: ["**.md"]
+  workflow_dispatch:
+
+jobs:
+  cached-install:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Restore (and later save) the pip download cache
+        id: pip-cache
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/pip
+          # The key changes whenever pyproject.toml changes, so a dependency
+          # change gets a fresh cache. hashFiles() returns a hash of file contents.
+          key: pip-${{ runner.os }}-${{ hashFiles('pyproject.toml') }}
+          # No exact match? Fall back to the newest cache starting with this prefix.
+          restore-keys: |
+            pip-${{ runner.os }}-
+
+      # cache-hit is "true" only for an exact key match.
+      - name: Was it a hit?
+        env:
+          HIT: ${{ steps.pip-cache.outputs.cache-hit }}
+        run: |
+          if [ "$HIT" = "true" ]; then
+            echo "✅ Exact cache hit: pip will reuse downloaded packages"
+          else
+            echo "❄️ Cache miss: this run downloads everything, then saves the cache"
+          fi
+
+      - run: pip install -e ".[dev]"
+      - run: pytest -q
